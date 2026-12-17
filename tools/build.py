@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds dist/trtos_boot.tar (flat) and dist/trtos_rootfs.tar. Needs clang and wasm-ld."""
+"""Builds dist/trtos_boot.tar (flat) and dist/trtos_rootfs.tar. Needs clang, wasm-ld and node."""
 import io, pathlib, subprocess, sys, tarfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -22,8 +22,13 @@ def make(name, files):
 
 # boot tar: file name without .js = IDB key
 make("trtos_boot.tar", {p.stem: p for p in (ROOT / "boot").glob("*.js")})
-rootfs = {p.relative_to(ROOT / "rootfs").as_posix(): p for p in (ROOT / "rootfs").rglob("*") if p.is_file()}
-rootfs["lib/trtos/kernel/trtos_abi.js"] = BUILD / "trtos_abi.js"
-rootfs["bin/trtos_hello"] = BUILD / "trtos_hello"
-make("trtos_rootfs.tar", rootfs)
+boot = {p.relative_to(ROOT / "rootfs").as_posix(): p for p in (ROOT / "rootfs/boot").rglob("*.js")}
+boot["boot/trtos_core/trtos_abi.js"] = BUILD / "trtos_abi.js"
+
+def rootfs(name, init):
+    subprocess.run(["node", str(ROOT / "tools/mkimage.mjs"), str(BUILD / "trtos_root.img"), str(init)], check=True)
+    make(name, {**boot, "trtos_root.img": BUILD / "trtos_root.img"})
+
+rootfs("trtos_rootfs.tar", ROOT / "rootfs/image/sbin/init")
+rootfs("trtos_test_rootfs.tar", ROOT / "tools/test_init.js")     # for test_boot.py
 print("built dist/trtos_boot.tar and dist/trtos_rootfs.tar")

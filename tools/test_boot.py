@@ -10,7 +10,7 @@ try:
     time.sleep(1)
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
-        page = browser.new_page()
+        page = browser.new_context().new_page()
         log = []
         page.on("console", lambda m: log.append(m.text))
         page.on("pageerror", lambda e: log.append("pageerror " + str(e)))
@@ -26,6 +26,23 @@ try:
         page.screenshot(path=str(ROOT / "build/screen.png"))
         page.reload()                                                    # cold boot
         page.wait_for_function("document.querySelector('#trtos_fb0')?.getContext('2d').getImageData(100,170,1,1).data[2] === 90")
+        second = browser.contexts[0].new_page()                          # image is locked by the first tab
+        second.goto(URL)
+        second.get_by_text("Boot failed: rootfs").wait_for()
+        second.close()
+        page.goto(URL + "?trtos_menu")
+        page.get_by_label("Install rootfs").set_input_files(str(ROOT / "dist/trtos_test_rootfs.tar"))
+        page.get_by_text("Rootfs installed").wait_for()
+        for run in ("first", "second"):                                  # second boot also compacts
+            with page.expect_console_message(lambda m: "trtos_test: " in m.text or "FAIL" in m.text or "crashed" in m.text) as got:
+                if run == "first":
+                    page.get_by_text("Retry boot").click()
+                else:
+                    page.goto(URL)
+            assert got.value.text.endswith("PASS " + run), got.value.text
+        page.goto(URL + "?trtos_menu")
+        page.get_by_label("Install rootfs").set_input_files(str(ROOT / "dist/trtos_rootfs.tar"))
+        page.get_by_text("Rootfs installed").wait_for()
         page.goto(URL + "?trtos_menu")
         page.locator("input:not([type])").fill("/nope.js")
         page.get_by_text("Boot from this path").click()
