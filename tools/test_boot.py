@@ -5,6 +5,11 @@ from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 URL = "http://localhost:8765/"
+# canvas fills the window and the box (blue just left of the text) is centred on it
+BOX = """(() => { const c = document.querySelector('#trtos_fb0'); if (!c) return false;
+  const r = c.getBoundingClientRect(), s = Math.max(1, Math.min(c.width / 54 | 0, c.height / 40 | 0));
+  return r.width === innerWidth && r.height === innerHeight && c.width === Math.round(innerWidth * devicePixelRatio)
+    && c.getContext('2d').getImageData((c.width >> 1) - 19 * s, c.height >> 1, 1, 1).data[2] === 90; })()"""
 server = subprocess.Popen([sys.executable, str(ROOT / "tools/serve.py"), "8765"], stdout=subprocess.DEVNULL)
 try:
     time.sleep(1)
@@ -22,10 +27,10 @@ try:
         page.get_by_text("Rootfs installed").wait_for()
         page.get_by_text("Retry boot").click()
         page.wait_for_selector("#trtos_fb0")
-        page.wait_for_function("document.querySelector('#trtos_fb0').getContext('2d').getImageData(100,170,1,1).data[2] === 90")
+        page.wait_for_function(BOX)
         page.screenshot(path=str(ROOT / "build/screen.png"))
         page.reload()                                                    # cold boot
-        page.wait_for_function("document.querySelector('#trtos_fb0')?.getContext('2d').getImageData(100,170,1,1).data[2] === 90")
+        page.wait_for_function(BOX)
         second = browser.contexts[0].new_page()                          # image is locked by the first tab
         second.goto(URL)
         second.get_by_text("Boot failed: rootfs").wait_for()
