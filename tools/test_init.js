@@ -1,4 +1,4 @@
-// Test-only /sbin/init used by tools/test_boot.py: exercises the file syscalls from a real process.
+// Test-only /sbin/init used by tools/test_boot.py: exercises file, pipe, poll and spawn syscalls from a real process.
 const { syscall: sc, str, alloc, memory, abi: { SYS, E, C } } = trtos_proc;
 const AT = C.AT_FDCWD, buf = alloc(8192);
 const say = s => sc(SYS.write, 1, str(s), new TextEncoder().encode(s).length);
@@ -19,6 +19,16 @@ const names = p => {
   sc(SYS.close, fd);
   return out;
 };
+
+const view = () => new DataView(memory.buffer);
+const pipe = () => { const p = alloc(8); check('pipe2', sc(SYS.pipe2, p, 0), 0); return [view().getInt32(p, true), view().getInt32(p + 4, true)]; };
+const poll = (fd, events, ms) => {          // -> [count, revents]
+  const p = alloc(8);
+  view().setInt32(p, fd, true); view().setInt16(p + 4, events, true); view().setInt16(p + 6, 0, true);
+  return [sc(SYS.trtos_poll, p, 1, ms), view().getInt16(p + 6, true)];
+};
+const msg = (...words) => { const p = alloc(16); words.forEach((w, i) => view().setUint32(p + i * 4, w, true)); return p; };
+const status = () => { const p = alloc(4); return [sc(SYS.wait4, -1, p, 0, 0), view().getInt32(p, true)]; };
 
 const second = read('/persist') === 'kept';
 if (!second) {
@@ -46,7 +56,65 @@ if (!second) {
   for (let i = 0; i < 600; i++) { sc(SYS.lseek, fd, 0, 0); check('big', sc(SYS.write, fd, big, 4096), 4096); }
   sc(SYS.close, fd);
 }
+
+// pipes and poll
+{
+  const [r, w] = pipe();
+  check('empty pipe', poll(r, C.POLLIN, 0).join(), '0,0');
+  check('empty pipe timeout', poll(r, C.POLLIN, 30).join(), '0,0');
+  check('writable', poll(w, C.POLLOUT, 0).join(), '1,' + C.POLLOUT);
+  check('pipe write', sc(SYS.write, w, str('abc'), 3), 3);
+  check('readable', poll(r, C.POLLIN, 0).join(), '1,' + C.POLLIN);
+  check('pipe read', sc(SYS.read, r, buf, 100), 3);
+  check('pipe data', text(3), 'abc');
+  sc(SYS.write, w, str('x'), 1);
+  sc(SYS.close, w, 0, 0);
+  check('hangup with data', poll(r, C.POLLIN, 0).join(), '1,' + (C.POLLIN | C.POLLHUP));
+  check('drain', sc(SYS.read, r, buf, 100), 1);
+  check('end of file', sc(SYS.read, r, buf, 100), 0);
+  sc(SYS.fstat, r, buf, 0);
+  check('pipe is a fifo', view().getUint32(buf + 4, true) & 0o170000, 0o010000);
+  check('closed fd', sc(SYS.read, w, buf, 1), -E.EBADF);
+  sc(SYS.close, r, 0, 0);
+  const [r3, w3] = pipe();
+  check('read on write end', sc(SYS.read, w3, buf, 1), -E.EBADF);
+  check('write on read end', sc(SYS.write, r3, str('x'), 1), -E.EBADF);
+  sc(SYS.close, r3, 0, 0);
+  sc(SYS.close, w3, 0, 0);
+  const [r2, w2] = pipe();
+  sc(SYS.close, r2, 0, 0);
+  check('no reader', sc(SYS.write, w2, str('x'), 1), -E.EPIPE);
+  check('no reader poll', poll(w2, C.POLLOUT, 0).join(), '1,' + C.POLLERR);
+  sc(SYS.close, w2, 0, 0);
+  check('bad pipe flags', sc(SYS.pipe2, alloc(8), 1), -E.EINVAL);
+  check('poll bad fd', poll(99, C.POLLIN, 0).join(), '1,' + C.POLLNVAL);
+}
+// spawn: the child gets only the fds we give it. trtos_hello is a window client: it waits for a configure event on fd 0,
+// draws a row per request on fd 1, then waits for a close event.
+{
+  const lone = sc(SYS.trtos_spawn, str('/bin/trtos_hello'), -1, -1, -1);
+  check('spawn without stdio', lone > 0, true);
+  check('child without fds exits 1', status().join(), lone + ',' + (1 << 8));
+  const [down_r, down_w] = pipe(), [up_r, up_w] = pipe();
+  const pid = sc(SYS.trtos_spawn, str('/bin/trtos_hello'), down_r, up_w, 2);
+  check('spawn', pid > 0, true);
+  sc(SYS.close, down_r, 0, 0);
+  sc(SYS.close, up_w, 0, 0);
+  check('child still running', sc(SYS.wait4, -1, 0, C.WNOHANG, 0), 0);
+  check('configure', sc(SYS.write, down_w, msg(1, 8, 4, 0), 16), 16);
+  for (let row = 0; row < 4; row++) {
+    check('pixels request', sc(SYS.read, up_r, buf, 48), 48);
+    check('request header', [0, 1, 2, 3].map(i => view().getUint32(buf + i * 4, true)).join(), '1,' + row + ',1,0');
+  }
+  check('close', sc(SYS.write, down_w, msg(2, 0, 0, 0), 16), 16);
+  check('wait for child', status().join(), pid + ',0');
+  check('end of requests', sc(SYS.read, up_r, buf, 48), 0);    // the client's end closed when it exited
+  check('no children left', sc(SYS.wait4, -1, 0, C.WNOHANG, 0), -E.ECHILD);
+  check('bad wait option', sc(SYS.wait4, -1, 0, 2, 0), -E.EINVAL);
+  check('input device', sc(SYS.close, open('/dev/input0', 0), 0, 0), 0);
+}
 check('setuid', sc(SYS.setuid, 1000), 0);
+check('input denied', open('/dev/input0', 0), -E.EACCES);
 check('denied', read('/persist'), -E.EACCES);
 check('no escalate', sc(SYS.setuid, 0), -E.EPERM);
 check('opfs denied', write('/mnt/opfs/x', 'x'), -E.EACCES);

@@ -16,8 +16,9 @@ function put(path, data, mode) {
 // placeholders so lookups can reach the device mounts
 put('/dev/console', new Uint8Array(0), 0o600);
 put('/dev/fb0', new Uint8Array(0), 0o600);
+put('/dev/input0', new Uint8Array(0), 0o600);
 for (const f of readdirSync(at('rootfs/image/lib/trtos/modules')))
   put('/lib/trtos/modules/' + f, readFileSync(at('rootfs/image/lib/trtos/modules/' + f)), 0o755);
 put('/sbin/init', readFileSync(init), 0o755);
-put('/bin/trtos_hello', readFileSync(at('build/trtos_hello')), 0o755);
+for (const prog of ['trtos_hello', 'trtos_wm']) put('/bin/' + prog, readFileSync(at('build/' + prog)), 0o755);
 writeFileSync(out, disk.bytes());

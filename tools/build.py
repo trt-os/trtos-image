@@ -7,10 +7,10 @@ BUILD, DIST = ROOT / "build", ROOT / "dist"
 
 subprocess.run([sys.executable, str(ROOT / "tools/gen_abi.py")], check=True)
 DIST.mkdir(exist_ok=True)
-subprocess.run(["clang", "--target=wasm32", "-O2", "-nostdlib", "-matomics", "-mbulk-memory", "-Wall",
-                "-I", str(BUILD), "-Wl,--no-entry", "-Wl,--import-memory", "-Wl,--shared-memory",
-                "-Wl,--max-memory=16777216", "-o", str(BUILD / "trtos_hello"),
-                str(ROOT / "user/trtos_hello.c")], check=True)
+for prog in ("trtos_hello", "trtos_wm"):
+    subprocess.run(["clang", "--target=wasm32", "-O2", "-nostdlib", "-matomics", "-mbulk-memory", "-Wall",
+                    "-I", str(BUILD), "-Wl,--no-entry", "-Wl,--import-memory", "-Wl,--shared-memory",
+                    "-Wl,--max-memory=16777216", "-o", str(BUILD / prog), str(ROOT / "user" / (prog + ".c"))], check=True)
 
 def make(name, files):
     with tarfile.open(DIST / name, "w", format=tarfile.USTAR_FORMAT) as tar:
