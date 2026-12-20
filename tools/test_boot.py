@@ -253,7 +253,7 @@ def wm_scenario(page):
     at(page, *TAB1, PANEL)
     calc_scenario(page)
 
-server = subprocess.Popen([sys.executable, str(ROOT / "repos/trtos/tools/serve.py"), "8765"], stdout=subprocess.DEVNULL)
+server = subprocess.Popen([sys.executable, str(ROOT / "repos/trtos-pages/tools/serve.py"), "8765"], stdout=subprocess.DEVNULL)
 try:
     time.sleep(1)
     with sync_playwright() as pw:
