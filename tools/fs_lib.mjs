@@ -1,6 +1,6 @@
 // Loads trtosfs.js in Node, with an in-memory disk.
 import { readFileSync } from 'node:fs';
-export const trtosfs = new Function(readFileSync(new URL('../rootfs/boot/trtos_core/trtosfs.js', import.meta.url), 'utf8'))();
+export const trtosfs = new Function(readFileSync(new URL('../repos/trtos-kernel/rootfs/boot/trtos_core/trtosfs.js', import.meta.url), 'utf8'))();
 export function memDisk(initial = new Uint8Array(0)) {
   let buf = Uint8Array.from(initial);
   return {

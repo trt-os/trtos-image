@@ -26,8 +26,8 @@ export async function createHost() {
   const rootfs = async (op, args) => image[op](...args);
   const mounts = { '/mnt/opfs': async (op, args) => mount[op](...args) };
   const devices = new Map();
-  const vfs = await load('rootfs/boot/trtos_core/trtos_vfs.js', { abi, rootfs, mounts, devices, fail });
-  const module = async (name, ctx) => (await load('rootfs/image/lib/trtos/modules/' + name + '.js')).init({ abi, vfs, fail, ...ctx });
+  const vfs = await load('repos/trtos-kernel/rootfs/boot/trtos_core/trtos_vfs.js', { abi, rootfs, mounts, devices, fail });
+  const module = async (name, ctx) => (await load('repos/trtos-kernel/rootfs/image/lib/trtos/modules/' + name + '.js')).init({ abi, vfs, fail, ...ctx });
   const { base } = await module('devices', { devices, fb: {} });
   const pipe = await module('pipe', { base });
   const proc = {
@@ -48,7 +48,7 @@ export async function createHost() {
     const p = { pid: 2, cred: root, fds: [evR, reqW], exited: false, status: null,
       memory: new WebAssembly.Memory({ initial: 64, maximum: 256, shared: true }), ctl: new Int32Array(new SharedArrayBuffer(8)) };
     let crash = null;
-    const procWorker = readFileSync(at('rootfs/image/lib/trtos/modules/proc_worker.js'), 'utf8');
+    const procWorker = readFileSync(at('repos/trtos-kernel/rootfs/image/lib/trtos/modules/proc_worker.js'), 'utf8');
     p.worker = new Worker(`const { parentPort } = require('node:worker_threads');
       globalThis.postMessage = m => parentPort.postMessage(m);
       (0, eval)(${JSON.stringify(procWorker)});
@@ -91,7 +91,7 @@ export async function createHost() {
     const configure = async (w, h, unit, drawn = unit) => { W = w; H = h; UNIT = drawn; screen = new Uint8Array(w * h * 4); await send(EV.CONFIGURE, w, h, unit); await settle(); };
 
     // ---- seeing the window ----
-    const font = [...readFileSync(at('user/trtos_font.h'), 'utf8').matchAll(/^\s*\{([\d, ]+)\},/gm)].map(m => m[1].split(',').map(Number));
+    const font = [...readFileSync(at('repos/trtos-sdk/include/trtos_font.h'), 'utf8').matchAll(/^\s*\{([\d, ]+)\},/gm)].map(m => m[1].split(',').map(Number));
     const WHITE = (x, y) => { const i = (y * W + x) * 4; return screen[i] === 255 && screen[i + 1] === 255 && screen[i + 2] === 255; };
     function find(text, u = UNIT) {                                   // top-left of text drawn in white at unit u, or null
       const glyph = i => font[(text.charCodeAt(i) < 32 || text.charCodeAt(i) > 126 ? 63 : text.charCodeAt(i)) - 32];
