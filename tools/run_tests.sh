@@ -8,6 +8,7 @@ run test_fs node tools/test_fs.mjs
 run test_pty node tools/test_pty.mjs
 run test_browse node tools/test_browse.mjs
 run test_edit node tools/test_edit.mjs
+run test_term node tools/test_term.mjs
 run docs:image python3 tools/check_docs.py --reviewed
 for repo in repos/*/; do
   name=$(basename "$repo")
