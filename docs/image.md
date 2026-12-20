@@ -10,7 +10,7 @@ Needs clang, wasm-ld and node. Generates `build/trtos_abi.js` and `build/trtos_a
 `mkimage.mjs <out.img> <init file> [extra program...]` builds the trtosfs root image from `build/` and the kernel repo: `/sbin/init`, `/bin/trtos_wm`, `/bin/trtos_panel`, `/bin/trtos_menu`, `/bin/trtos_hello`, `/bin/calc_gui`, `/bin/trt-browse`, `/bin/trt-edit` (and extra programs, the test image's static hello), `/lib/lib*.so` (shared libraries), `/lib/trtos/modules/`, `/lib/trtos/ld.js` (the dynamic linker), `/etc`, `/tmp` (1777), `/root` (0700) and the placeholders for the mount points and devices. `tools/fs_lib.mjs` loads the kernel's trtosfs in Node for it and for the tests.
 
 ## First install
-Run `build.py` and `repos/trtos/tools/serve.py`, give the page `dist/trtos_boot.tar`, then in the menu pick `dist/trtos_rootfs.tar`, then Retry boot.
+Run `build.py` and `repos/trtos-pages/tools/serve.py`, give the page `dist/trtos_boot.tar`, then in the menu pick `dist/trtos_rootfs.tar`, then Retry boot.
 
 ## Tests
 `tools/run_tests.sh` runs build, the three Node tests and the per-repo docs checks and prints only failures. `test_boot.py` is separate: it needs Chromium.

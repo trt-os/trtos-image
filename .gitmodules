@@ -1,6 +1,6 @@
-[submodule "repos/trtos"]
-	path = repos/trtos
-	url = https://github.com/trt-os/trtos.git
+[submodule "repos/trtos-pages"]
+	path = repos/trtos-pages
+	url = https://github.com/trt-os/trtos-pages.git
 	branch = dev
 [submodule "repos/trtos-abi"]
 	path = repos/trtos-abi
