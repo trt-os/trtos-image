@@ -43,7 +43,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           v="${GITHUB_REF_NAME#v}"
-          mkdir release
           cp dist/trtos_boot.tar "release/trtos_boot-$v.tar"
           cp dist/trtos_rootfs.tar "release/trtos_rootfs-$v.tar"
           (cd release && sha256sum * > SHA256SUMS)

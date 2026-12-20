@@ -21,7 +21,7 @@ export const KEY = { UP: 1114114, DOWN: 1114116, LEFT: 1114113, RIGHT: 1114115 }
 
 export async function createHost() {
   const abi = await load('build/trtos_abi.js');
-  const image = trtosfs.mount(memDisk(readFileSync(at('build/trtos_root.img'))), ['/mnt/opfs', '/dev/console', '/dev/fb0', '/dev/input0']);
+  const image = trtosfs.mount(memDisk(readFileSync(at('build/trtos_root.img'))), ['/mnt/opfs', '/dev/console', '/dev/fb0', '/dev/input0', '/dev/ptmx']);
   const mount = trtosfs.format(memDisk(), []);                       // stands in for OPFS: same operations
   const rootfs = async (op, args) => image[op](...args);
   const mounts = { '/mnt/opfs': async (op, args) => mount[op](...args) };
@@ -30,11 +30,63 @@ export async function createHost() {
   const module = async (name, ctx) => (await load('repos/trtos-kernel/rootfs/image/lib/trtos/modules/' + name + '.js')).init({ abi, vfs, fail, ...ctx });
   const { base } = await module('devices', { devices, fb: {} });
   const pipe = await module('pipe', { base });
+  const tty = await module('tty', {});
+  await module('pty', { devices, base, tty });
+  // Process table like the kernel's proc.js, with Node workers: spawn, exit, wait. The client under test is pid 2, its children get 3, 4, ...
+  const procWorker = readFileSync(at('repos/trtos-kernel/rootfs/image/lib/trtos/modules/proc_worker.js'), 'utf8');
+  const table = new Map(), crashes = [];
+  let nextPid = 3, syscall;
+  const reap = (parent, child, statusp) => {
+    table.delete(child.pid);
+    if (statusp) new DataView(parent.memory.buffer).setInt32(statusp, child.status, true);
+    return child.pid;
+  };
   const proc = {
     closeFile: async f => { if (--f.refs === 0) await f.release(); },
-    exit: (p, status) => { p.exited = true; p.status = status; p.worker.terminate(); },
+    exit: (p, status) => {
+      if (p.exited) return;
+      p.exited = true; p.status = status; p.worker.terminate();
+      if (p.owned) for (const f of p.fds) if (f) proc.closeFile(f).catch(e => console.error(e));   // a spawned child's files go with it
+      const parent = table.get(p.ppid);
+      if (parent && parent.waiter && (parent.waiter.pid === -1 || parent.waiter.pid === p.pid)) {
+        const { statusp, resolve } = parent.waiter;
+        parent.waiter = null;
+        resolve(reap(parent, p, statusp));
+      }
+    },
+    wait: (p, pid, statusp, nohang) => {
+      const kids = [...table.values()].filter(c => c.ppid === p.pid && (pid === -1 || c.pid === pid));
+      if (!kids.length) fail('ECHILD');
+      const done = kids.find(c => c.exited);
+      if (done) return reap(p, done, statusp);
+      if (nohang) return 0;
+      return new Promise(resolve => { p.waiter = { pid, statusp, resolve }; });
+    },
+    spawn: async (path, parent, files) => {
+      const p = { pid: nextPid++, ppid: parent.pid, cred: { ...parent.cred }, fds: files, owned: true, waiter: null };
+      for (const f of files) if (f) f.refs++;
+      table.set(p.pid, p);
+      await startProc(p, await vfs.exec(p.cred, path));
+      return p.pid;
+    },
   };
-  const syscall = await module('syscall', { proc, pipe });
+  async function startProc(p, image) {
+    p.exited = false; p.status = null;
+    p.memory = new WebAssembly.Memory({ initial: 64, maximum: 256, shared: true });
+    p.ctl = new Int32Array(new SharedArrayBuffer(8));
+    p.worker = new Worker(`const { parentPort } = require('node:worker_threads');
+      globalThis.postMessage = m => parentPort.postMessage(m);
+      (0, eval)(${JSON.stringify(procWorker)});
+      parentPort.on('message', d => globalThis.onmessage({ data: d }));`, { eval: true });
+    p.worker.on('message', async data => {
+      if (data.trtos_type === 'trtos_crash') { console.error('crash: ' + data.message); crashes.push(data.message); if (p.owned) proc.exit(p, 139); return; }
+      if (data.trtos_type !== 'trtos_syscall') return;
+      const result = await syscall.handle(p, data.nr, data.args);
+      if (result !== undefined && !p.exited) { Atomics.store(p.ctl, 1, result); Atomics.store(p.ctl, 0, 1); Atomics.notify(p.ctl, 0); }
+    });
+    p.worker.postMessage({ trtos_type: 'trtos_exec', image, memory: p.memory, ctl: p.ctl, abi });
+  }
+  syscall = await module('syscall', { proc, pipe });
 
   // helpers on a trtosfs instance (image or mount), as root
   const put = (fs, path, text, mode = 0o644) => { const { handle } = fs.open(root, path, 0o101, mode); fs.write(root, handle, 0, typeof text === 'string' ? enc(text) : text, false); fs.release(root, handle); };
@@ -45,21 +97,9 @@ export async function createHost() {
 
   host.run = async program => {
     const [evR, evW] = pipe.create(), [reqR, reqW] = pipe.create();   // events to the client, requests from it
-    const p = { pid: 2, cred: root, fds: [evR, reqW], exited: false, status: null,
-      memory: new WebAssembly.Memory({ initial: 64, maximum: 256, shared: true }), ctl: new Int32Array(new SharedArrayBuffer(8)) };
-    let crash = null;
-    const procWorker = readFileSync(at('repos/trtos-kernel/rootfs/image/lib/trtos/modules/proc_worker.js'), 'utf8');
-    p.worker = new Worker(`const { parentPort } = require('node:worker_threads');
-      globalThis.postMessage = m => parentPort.postMessage(m);
-      (0, eval)(${JSON.stringify(procWorker)});
-      parentPort.on('message', d => globalThis.onmessage({ data: d }));`, { eval: true });
-    p.worker.on('message', async data => {
-      if (data.trtos_type === 'trtos_crash') { crash = data.message; console.error('crash: ' + crash); return; }
-      if (data.trtos_type !== 'trtos_syscall') return;
-      const result = await syscall.handle(p, data.nr, data.args);
-      if (result !== undefined && !p.exited) { Atomics.store(p.ctl, 1, result); Atomics.store(p.ctl, 0, 1); Atomics.notify(p.ctl, 0); }
-    });
-    p.worker.postMessage({ trtos_type: 'trtos_exec', image: await vfs.exec(root, program), memory: p.memory, ctl: p.ctl, abi });
+    const p = { pid: 2, ppid: 1, cred: root, fds: [evR, reqW], waiter: null };
+    table.set(p.pid, p);
+    await startProc(p, await vfs.exec(root, program));
 
     let W = 0, H = 0, UNIT = 2, screen = new Uint8Array(0), lastData = 0, frames = 0;
     const send = (type, a = 0, b = 0, c = 0) => evW.write(new Uint8Array(new Uint32Array([type, a, b, c]).buffer));
@@ -85,7 +125,7 @@ export async function createHost() {
     const settle = async () => {                                      // wait until the client has gone quiet
       const start = Date.now();
       while (Date.now() - Math.max(lastData, start) < 200) await new Promise(ok => setTimeout(ok, 20));
-      assert.equal(crash, null);
+      assert.deepEqual(crashes, []);
     };
     // unit: the WM's; drawn: the unit the client is expected to draw text at (smaller when its toolbar would not fit the width)
     const configure = async (w, h, unit, drawn = unit) => { W = w; H = h; UNIT = drawn; screen = new Uint8Array(w * h * 4); await send(EV.CONFIGURE, w, h, unit); await settle(); };
