@@ -10,6 +10,7 @@ The project is entirely AI-written and AI-maintained. Code need only be clear to
 
 ## Rules
 - Branches: `main` is finished work, `dev` is unfinished work; open a PR dev to main only when the checks pass.
+- Releases: push a tag `vX.Y.Z` on `main` (scheme in `docs/image.md`); CI tests, builds and publishes. Never upload by hand.
 - Run tests rarely and targeted: `tools/run_tests.sh` prints only failures.
 
 ## Commands
