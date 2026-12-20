@@ -21,7 +21,7 @@ export const KEY = { UP: 1114114, DOWN: 1114116, LEFT: 1114113, RIGHT: 1114115 }
 
 export async function createHost() {
   const abi = await load('build/trtos_abi.js');
-  const image = trtosfs.mount(memDisk(readFileSync(at('build/trtos_root.img'))), ['/mnt/opfs', '/dev/console', '/dev/fb0', '/dev/input0']);
+  const image = trtosfs.mount(memDisk(readFileSync(at('build/trtos_root.img'))), ['/mnt/opfs', '/dev/console', '/dev/fb0', '/dev/input0', '/dev/ptmx']);
   const mount = trtosfs.format(memDisk(), []);                       // stands in for OPFS: same operations
   const rootfs = async (op, args) => image[op](...args);
   const mounts = { '/mnt/opfs': async (op, args) => mount[op](...args) };
@@ -30,6 +30,8 @@ export async function createHost() {
   const module = async (name, ctx) => (await load('repos/trtos-kernel/rootfs/image/lib/trtos/modules/' + name + '.js')).init({ abi, vfs, fail, ...ctx });
   const { base } = await module('devices', { devices, fb: {} });
   const pipe = await module('pipe', { base });
+  const tty = await module('tty', {});
+  await module('pty', { devices, base, tty });
   const proc = {
     closeFile: async f => { if (--f.refs === 0) await f.release(); },
     exit: (p, status) => { p.exited = true; p.status = status; p.worker.terminate(); },

@@ -5,6 +5,7 @@ fail=0
 run() { local name=$1; shift; local out; out=$("$@" 2>&1) || { echo "FAIL $name"; echo "$out" | tail -15; fail=1; }; }
 run build python3 tools/build.py
 run test_fs node tools/test_fs.mjs
+run test_pty node tools/test_pty.mjs
 run test_browse node tools/test_browse.mjs
 run test_edit node tools/test_edit.mjs
 run docs:image python3 tools/check_docs.py --reviewed

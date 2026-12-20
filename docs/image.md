@@ -1,4 +1,4 @@
-covers: `tools/build.py` `tools/mkimage.mjs` `tools/fs_lib.mjs` `tools/wm_host.mjs` `tools/test_fs.mjs` `tools/test_browse.mjs` `tools/test_edit.mjs` `tools/test_init.js` `tools/test_boot.py` `tools/run_tests.sh` `.github/workflows/release.yml`
+covers: `tools/build.py` `tools/mkimage.mjs` `tools/fs_lib.mjs` `tools/wm_host.mjs` `tools/test_fs.mjs` `tools/test_pty.mjs` `tools/test_browse.mjs` `tools/test_edit.mjs` `tools/test_init.js` `tools/test_boot.py` `tools/run_tests.sh` `.github/workflows/release.yml`
 
 # trtos-image: build and whole-system tests
 Pins every other trtos repo as a git submodule in `repos/` (`git submodule update --init`), builds the system from them and tests it. A change in any repo reaches the system only when this repo's pin of that repo is updated.
@@ -20,6 +20,7 @@ To release: make sure `main` pins what should ship, then push the tag on `main` 
 ## Tests
 `tools/run_tests.sh` runs build, the three Node tests and the per-repo docs checks and prints only failures. `test_boot.py` is separate: it needs Chromium.
 - `tools/test_fs.mjs`: filesystem unit and crash tests on `trtosfs` (no build needed).
+- `tools/test_pty.mjs`: the pty and tty kernel modules in Node (opening, line discipline, termios, VMIN/VTIME, hang-up); needs the build for the generated ABI.
 - `tools/wm_host.mjs`: the test host for window clients: the real kernel modules (syscall, vfs, pipe) on the built root image, a second trtosfs as the `/mnt/opfs` mount, and a player of the WM's part (CONFIGURE, mouse, keys) that rebuilds the window from the `PIXELS` requests and finds text by drawing it in white with the font (an exact match, so it also matches inside longer text). `TRTOS_SHOTS=<dir>` saves PNGs.
 - `tools/test_browse.mjs` and `tools/test_edit.mjs`: run `/bin/trt-browse` and `/bin/trt-edit` on that host (after `build.py`); what they check is in those repos' docs.
 - `tools/test_init.js`: replaces init in the test rootfs; exercises file, pipe, poll and spawn syscalls and permissions, and runs `trtos_hello` (dynamically linked) and `trtos_hello_static` as window clients over pipes it creates: configure, first frame, hover, press, click, close.
