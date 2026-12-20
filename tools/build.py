@@ -5,7 +5,7 @@ import io, pathlib, subprocess, sys, tarfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BUILD, DIST, REPOS = ROOT / "build", ROOT / "dist", ROOT / "repos"
-for name in ("trtos-abi", "trtos-sdk", "trtui", "trtos-kernel", "trtos-boot", "trtos-wm", "trt-browse", "trt-edit", "calc_gui", "trtos_hello"):
+for name in ("trtos-abi", "trtos-sdk", "trtui", "trtos-kernel", "trtos-boot", "trtos-wm", "trt-browse", "trt-edit", "calc_gui", "trtos_hello", "trtui-demo"):
     if not (REPOS / name).is_dir() or not any((REPOS / name).iterdir()):
         sys.exit(f"repos/{name} is empty: run `git submodule update --init`")
 sys.path.insert(0, str(REPOS / "trtos-sdk/tools"))
@@ -29,6 +29,7 @@ PROGS = {
     "calc_gui": (REPOS / "calc_gui/src/calc_gui.c", ["trtos_trtui"]),
     "trt-browse": (REPOS / "trt-browse/src/trt-browse.c", ["trtos_trtui"]),
     "trt-edit": (REPOS / "trt-edit/src/trt-edit.c", ["trtos_gfx"]),
+    "trtui-demo": (REPOS / "trtui-demo/src/trtui-demo.c", ["trtos_trtui"]),
 }
 STATIC = ["trtos_hello"]   # also built as one self-contained file, <name>_static, to keep static linking working (test image only)
 

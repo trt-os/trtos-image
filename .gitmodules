@@ -42,3 +42,7 @@
 	path = repos/trtos_hello
 	url = https://github.com/trt-os/trtos_hello.git
 	branch = dev
+[submodule "repos/trtui-demo"]
+	path = repos/trtui-demo
+	url = https://github.com/trt-os/trtui-demo.git
+	branch = dev
