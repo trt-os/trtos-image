@@ -46,3 +46,11 @@
 	path = repos/trtui-demo
 	url = https://github.com/trt-os/trtui-demo.git
 	branch = dev
+[submodule "repos/termdemo"]
+	path = repos/termdemo
+	url = https://github.com/trt-os/termdemo.git
+	branch = dev
+[submodule "repos/trt-term"]
+	path = repos/trt-term
+	url = https://github.com/trt-os/trt-term.git
+	branch = dev

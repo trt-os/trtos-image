@@ -25,5 +25,5 @@ for (const f of readdirSync(kernel('lib/trtos/modules')))
 put('/lib/trtos/ld.js', readFileSync(kernel('lib/trtos/ld.js')), 0o755);
 for (const lib of ['trtos_gfx', 'trtos_trtui']) put('/lib/lib' + lib + '.so', readFileSync(at('build/lib' + lib + '.so')), 0o755);
 put('/sbin/init', readFileSync(init), 0o755);
-for (const prog of ['trtos_hello', 'trtos_wm', 'trtos_panel', 'trtos_menu', 'calc_gui', 'trt-browse', 'trt-edit', 'trtui-demo', ...extra]) put('/bin/' + prog, readFileSync(at('build/' + prog)), 0o755);
+for (const prog of ['trtos_hello', 'trtos_wm', 'trtos_panel', 'trtos_menu', 'calc_gui', 'trt-browse', 'trt-edit', 'trt-term', 'termdemo', 'trtui-demo', ...extra]) put('/bin/' + prog, readFileSync(at('build/' + prog)), 0o755);
 writeFileSync(out, disk.bytes());
