@@ -7,7 +7,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 URL = "http://localhost:8765/"
 # The canvas fills the window and shows the desktop. Layout below assumes a 1280x720 viewport, DPR 1, where the WM's
 # UI unit u is 2 px: the panel (trtos_panel) is the strip y 692..720 with its MENU button at (4, 695)-(66, 717); the menu
-# popup (trtos_menu) opens above it, (0, 506)-(154, 692), seven entries 26 px apart; first window's outer box (398, 184)-(882, 508)
+# popup (trtos_menu) opens above it, (0, 480)-(154, 692), eight entries 26 px apart; first window's outer box (398, 184)-(882, 508)
 # with its title bar at y 186..205 and close box (862, 188)-(878, 204); a second window is cascaded by (24, 24).
 FULL = """(() => { const c = document.querySelector('#trtos_fb0'); if (!c) return false;
   const r = c.getBoundingClientRect();
@@ -26,8 +26,8 @@ CLIENT_BOX = (400, 201, 480, 300)    # first window's client area at 1280x720
 MENU_BTN = (40, 706)
 TAB0, TAB1 = (72, 697), (222, 697)   # a point in the panel's first and second window tab (146 px wide, from x 70, 4 px apart)
 POPUP_BG = (153, 590)                # inside the menu popup, right of the entries: toolkit background while it is open, desktop after
-def entry(k):                        # k-th menu entry (sorted: calc_gui, trt-browse, trt-edit, trtos_hello, trtos_menu, trtos_panel, trtos_wm): a point on its text row
-    return 60, 520 + 26 * k
+def entry(k):                        # k-th menu entry (sorted: calc_gui, trt-browse, trt-edit, trtos_hello, trtos_menu, trtos_panel, trtos_wm, trtui-demo): a point on its text row
+    return 60, 494 + 26 * k
 
 def at(page, x, y, want):
     """Wait until the framebuffer pixel (x, y) has colour want. Keep the mouse pointer away from it: the cursor is drawn there."""
@@ -72,12 +72,12 @@ def launch_calc(page):
 def menu_scenario(page):
     """The panel's MENU button opens trtos_menu as a popup listing /bin; Escape, a click elsewhere and the button itself close it."""
     open_menu(page)
-    for k in range(7):
-        at(page, 100, 511 + 26 * k, BTN)                             # seven entries, nothing else
+    for k in range(8):
+        at(page, 100, 485 + 26 * k, BTN)                             # eight entries, nothing else
     at(page, 100, 690, TKBG)                                         # the popup is only as tall as its entries
-    at(page, 2, 520, RING)                                           # the popup has keyboard focus
-    page.mouse.move(100, 522)
-    at(page, 100, 511, BTN_HOT)                                      # popup gets hover events
+    at(page, 2, 494, RING)                                           # the popup has keyboard focus
+    page.mouse.move(100, 496)
+    at(page, 100, 485, BTN_HOT)                                      # popup gets hover events
     page.mouse.move(40, 400)
     page.keyboard.press("Escape")
     closed(page)

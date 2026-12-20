@@ -21,9 +21,23 @@ jobs:
           [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.([0-9]|1[0-9]|20)\.[0-9]+$ ]] || { echo "tag must be vX.Y.Z with Y from 0 to 20, got $GITHUB_REF_NAME"; exit 1; }
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "the tagged commit is not on main"; exit 1; }
       - name: Toolchain
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang lld
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang lld wabt
       - name: Tests and build
         run: tools/run_tests.sh
+      - name: Human-readable versions
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          mkdir -p release readable/src readable/wat
+          # source and docs of this repo and of every pinned repo, as pinned
+          git archive --format=tar --prefix="trtos-$v/" HEAD | tar -x -C readable/src
+          git submodule foreach --quiet 'git archive --format=tar --prefix="trtos-'"$v"'/$displaypath/" HEAD | tar -x -C "$toplevel/readable/src"'
+          tar -C readable/src -czf "release/trtos_source-$v.tar.gz" "trtos-$v"
+          # every wasm module the build made (libraries, programs), as WebAssembly text
+          for f in build/*; do
+            [ -f "$f" ] && [ "$(head -c4 "$f" | od -An -tx1 | tr -d ' \n')" = 0061736d ] || continue
+            wasm2wat --enable-all "$f" -o "readable/wat/$(basename "$f").wat"
+          done
+          tar -C readable -czf "release/trtos_wat-$v.tar.gz" wat
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -37,6 +51,8 @@ jobs:
             echo "trtos_boot $v and trtos_rootfs $v."
             echo
             echo "**Install:** open https://trt-os.github.io/trtos-pages/, give the page \`trtos_boot-$v.tar\`, then pick \`trtos_rootfs-$v.tar\` in the menu and choose Retry boot."
+            echo
+            echo "**Human-readable versions:** \`trtos_source-$v.tar.gz\` (the source and docs of every pinned repo) and \`trtos_wat-$v.tar.gz\` (every built wasm module as text, \`.wat\`). They are for reading, not for installing."
             echo
             echo "Built from \`$GITHUB_SHA\` with $(clang --version | head -1); the tests passed. Pinned repos:"
             git submodule status | sed -E 's/^[ +-]//' | awk '{print "- `" $2 "` " substr($1,1,7)}'
