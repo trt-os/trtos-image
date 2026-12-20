@@ -1,0 +1,44 @@
+[submodule "repos/trtos"]
+	path = repos/trtos
+	url = https://github.com/trt-os/trtos.git
+	branch = dev
+[submodule "repos/trtos-abi"]
+	path = repos/trtos-abi
+	url = https://github.com/trt-os/trtos-abi.git
+	branch = dev
+[submodule "repos/trtos-sdk"]
+	path = repos/trtos-sdk
+	url = https://github.com/trt-os/trtos-sdk.git
+	branch = dev
+[submodule "repos/trtui"]
+	path = repos/trtui
+	url = https://github.com/trt-os/trtui.git
+	branch = dev
+[submodule "repos/trtos-kernel"]
+	path = repos/trtos-kernel
+	url = https://github.com/trt-os/trtos-kernel.git
+	branch = dev
+[submodule "repos/trtos-boot"]
+	path = repos/trtos-boot
+	url = https://github.com/trt-os/trtos-boot.git
+	branch = dev
+[submodule "repos/trtos-wm"]
+	path = repos/trtos-wm
+	url = https://github.com/trt-os/trtos-wm.git
+	branch = dev
+[submodule "repos/trt-browse"]
+	path = repos/trt-browse
+	url = https://github.com/trt-os/trt-browse.git
+	branch = dev
+[submodule "repos/trt-edit"]
+	path = repos/trt-edit
+	url = https://github.com/trt-os/trt-edit.git
+	branch = dev
+[submodule "repos/calc_gui"]
+	path = repos/calc_gui
+	url = https://github.com/trt-os/calc_gui.git
+	branch = dev
+[submodule "repos/trtos_hello"]
+	path = repos/trtos_hello
+	url = https://github.com/trt-os/trtos_hello.git
+	branch = dev
