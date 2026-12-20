@@ -89,29 +89,70 @@ if (!second) {
   check('bad pipe flags', sc(SYS.pipe2, alloc(8), 1), -E.EINVAL);
   check('poll bad fd', poll(99, C.POLLIN, 0).join(), '1,' + C.POLLNVAL);
 }
-// spawn: the child gets only the fds we give it. trtos_hello is a window client: it waits for a configure event on fd 0,
-// draws a row per request on fd 1, then waits for a close event.
-{
-  const lone = sc(SYS.trtos_spawn, str('/bin/trtos_hello'), -1, -1, -1);
-  check('spawn without stdio', lone > 0, true);
-  check('child without fds exits 1', status().join(), lone + ',' + (1 << 8));
+// spawn: the child gets only the fds we give it. trtos_hello is a window client made with trtos_trtui: it waits for a
+// configure event on fd 0, sends the rows that changed on fd 1, and exits on a close event. It is run twice: dynamically
+// linked (libraries from /lib, loaded by /lib/trtos/ld.js) and as the self-contained static build.
+const request = (fd, W) => {          // the next PIXELS request, made for a window W wide -> { row, rows, data }
+  check('request header', sc(SYS.read, fd, buf, 16), 16);
+  const [type, row, rows, width] = [0, 1, 2, 3].map(i => view().getUint32(buf + i * 4, true));
+  check('request type', type, 1);
+  check('request width', width, W);
+  const data = new Uint8Array(rows * W * 4);
+  for (let got = 0, n; got < data.length; got += n) {
+    check('request payload', (n = sc(SYS.read, fd, buf, Math.min(data.length - got, 4096))) > 0, true);
+    data.set(new Uint8Array(memory.buffer, buf, n), got);
+  }
+  return { row, rows, data };
+};
+const find = (data, W, r, g, b) => {  // first pixel of a colour -> [x, y] (y relative to the request), or null
+  for (let i = 0; i < data.length; i += 4) if (data[i] === r && data[i + 1] === g && data[i + 2] === b) return [(i / 4) % W, Math.floor(i / 4 / W)];
+  return null;
+};
+for (const hello of ['/bin/trtos_hello', '/bin/trtos_hello_static']) {
+  const lone = sc(SYS.trtos_spawn, str(hello), -1, -1, -1);
+  check(hello + ' without stdio', lone > 0, true);
+  check(hello + ' without fds exits 1', status().join(), lone + ',' + (1 << 8));
   const [down_r, down_w] = pipe(), [up_r, up_w] = pipe();
-  const pid = sc(SYS.trtos_spawn, str('/bin/trtos_hello'), down_r, up_w, 2);
-  check('spawn', pid > 0, true);
+  const pid = sc(SYS.trtos_spawn, str(hello), down_r, up_w, 2);
+  check(hello + ' spawn', pid > 0, true);
   sc(SYS.close, down_r, 0, 0);
   sc(SYS.close, up_w, 0, 0);
   check('child still running', sc(SYS.wait4, -1, 0, C.WNOHANG, 0), 0);
-  check('configure', sc(SYS.write, down_w, msg(1, 8, 4, 0), 16), 16);
-  for (let row = 0; row < 4; row++) {
-    check('pixels request', sc(SYS.read, up_r, buf, 48), 48);
-    check('request header', [0, 1, 2, 3].map(i => view().getUint32(buf + i * 4, true)).join(), '1,' + row + ',1,0');
-  }
+  let W = 120, H = 80;
+  check('configure', sc(SYS.write, down_w, msg(1, W, H, 0), 16), 16);
+  check('focus', sc(SYS.write, down_w, msg(7, 1, 0, 0), 16), 16);
+  const first = request(up_r, W);
+  check('first frame is the whole window', first.row + ',' + first.rows, '0,' + H);
+  const button = find(first.data, W, 70, 110, 190);
+  check('button drawn', button !== null, true);
+  check('focus ring drawn', find(first.data, W, 240, 200, 60) !== null, true);
+  const [bx, by] = button;
+  check('motion', sc(SYS.write, down_w, msg(5, bx + 1, by + 1, 0), 16), 16);
+  const hover = request(up_r, W);
+  check('hover repaints part of the window', hover.rows < H, true);
+  check('hover colour', find(hover.data, W, 100, 140, 220) !== null, true);
+  check('press', sc(SYS.write, down_w, msg(3, bx + 1, by + 1, 0x100), 16), 16);
+  check('pressed colour', find(request(up_r, W).data, W, 40, 70, 140) !== null, true);
+  check('release', sc(SYS.write, down_w, msg(3, bx + 1, by + 1, 0), 16), 16);
+  const clicked = request(up_r, W);                    // the click changed a label: everything is laid out and sent again
+  check('click sends the whole window', clicked.row + ',' + clicked.rows, '0,' + H);
+  W = 140; H = 90;                                     // the user resizes the window: a new configure, and the whole window again
+  check('resize', sc(SYS.write, down_w, msg(1, W, H, 0), 16), 16);
+  const resized = request(up_r, W);
+  check('resize sends the whole window', resized.row + ',' + resized.rows, '0,' + H);
+  check('button after resize (still hovered)', find(resized.data, W, 100, 140, 220) !== null, true);
+  check('focus lost', sc(SYS.write, down_w, msg(7, 0, 0, 0), 16), 16);
+  check('ring removed', find(request(up_r, W).data, W, 240, 200, 60), null);
   check('close', sc(SYS.write, down_w, msg(2, 0, 0, 0), 16), 16);
   check('wait for child', status().join(), pid + ',0');
   check('end of requests', sc(SYS.read, up_r, buf, 48), 0);    // the client's end closed when it exited
   check('no children left', sc(SYS.wait4, -1, 0, C.WNOHANG, 0), -E.ECHILD);
+  sc(SYS.close, up_r, 0, 0);
+  sc(SYS.close, down_w, 0, 0);
+}
+{
   check('bad wait option', sc(SYS.wait4, -1, 0, 2, 0), -E.EINVAL);
-  check('input device', sc(SYS.close, open('/dev/input0', 0), 0, 0), 0);
+check('input device', sc(SYS.close, open('/dev/input0', 0), 0, 0), 0);
 }
 check('setuid', sc(SYS.setuid, 1000), 0);
 check('input denied', open('/dev/input0', 0), -E.EACCES);
