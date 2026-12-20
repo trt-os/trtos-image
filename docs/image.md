@@ -1,4 +1,4 @@
-covers: `tools/build.py` `tools/mkimage.mjs` `tools/fs_lib.mjs` `tools/wm_host.mjs` `tools/test_fs.mjs` `tools/test_browse.mjs` `tools/test_edit.mjs` `tools/test_init.js` `tools/test_boot.py` `tools/run_tests.sh`
+covers: `tools/build.py` `tools/mkimage.mjs` `tools/fs_lib.mjs` `tools/wm_host.mjs` `tools/test_fs.mjs` `tools/test_browse.mjs` `tools/test_edit.mjs` `tools/test_init.js` `tools/test_boot.py` `tools/run_tests.sh` `.github/workflows/release.yml`
 
 # trtos-image: build and whole-system tests
 Pins every other trtos repo as a git submodule in `repos/` (`git submodule update --init`), builds the system from them and tests it. A change in any repo reaches the system only when this repo's pin of that repo is updated.
@@ -11,6 +11,11 @@ Needs clang, wasm-ld and node. Generates `build/trtos_abi.js` and `build/trtos_a
 
 ## First install
 Run `build.py` and `repos/trtos-pages/tools/serve.py`, give the page `dist/trtos_boot.tar`, then in the menu pick `dist/trtos_rootfs.tar`, then Retry boot.
+
+## Releases and versions
+A release is a GitHub release of this repo tagged `vX.Y.Z`, with `trtos_boot-X.Y.Z.tar`, `trtos_rootfs-X.Y.Z.tar` (the `dist/` files of `build.py`, renamed) and `SHA256SUMS`. Boot and rootfs are released together under one tag, so they share the version.
+Versions are numbered like the Linux kernel: `Z` is a fix release, `Y` the major release from 0 to 20, and after major release 20 comes `X+1.0.0` (Linux 4.20 is followed by 5.0), so `X` goes up once per 21 major releases. `Z` restarts at 0 with every new major release.
+To release: make sure `main` pins what should ship, then push the tag on `main` (`git tag vX.Y.Z && git push origin vX.Y.Z`). `.github/workflows/release.yml` rejects a tag that is not a valid version or not on `main`, runs `run_tests.sh`, builds and publishes. Nothing is built by hand.
 
 ## Tests
 `tools/run_tests.sh` runs build, the three Node tests and the per-repo docs checks and prints only failures. `test_boot.py` is separate: it needs Chromium.
